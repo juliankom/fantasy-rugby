@@ -18,7 +18,7 @@ from six_nations_fantasy.evaluation.backtest_report import (
 )
 from six_nations_fantasy.evaluation.squads import squad_solver
 from six_nations_fantasy.models import (
-    HistoricalMean, PlayerShareModel, PositionShrinkageMean, RecencyWeightedMean,
+    HistoricalMean, PlayerShareModel, PositionShrinkageMean, RecencyWeightedMean, RoleEventModel,
 )
 from six_nations_fantasy.score import simple_score
 
@@ -29,7 +29,7 @@ BASELINE = "Historical mean"
 FRG_SCORES = Path(__file__).resolve().parents[1] / "tests" / "frg_simple_scores.parquet"
 
 
-def models_to_compare(strengths, share_taus):
+def models_to_compare(strengths, share_taus, role_events=False, role_threshold_points=False):
     models = {
         BASELINE: HistoricalMean(scorer=simple_score),
         "Recency-weighted mean": RecencyWeightedMean(scorer=simple_score, half_life_days=180),
@@ -38,6 +38,10 @@ def models_to_compare(strengths, share_taus):
         models[f"Position shrinkage (k={k:g})"] = PositionShrinkageMean(scorer=simple_score, k=k)
     for tau in share_taus:
         models[f"Player shares (tau={tau:g})"] = PlayerShareModel(tau=tau, half_life_days=180)
+    if role_events or role_threshold_points:
+        models["Role events"] = RoleEventModel()
+    if role_threshold_points:
+        models["Role events (threshold points)"] = RoleEventModel(threshold_points=True)
     return models
 
 
@@ -79,6 +83,9 @@ def main():
     parser.add_argument("--share-tau", nargs="+", type=float, default=[], metavar="SCALE",
                         help="Compare player-share models at these opponent scales (0 disables opposition)")
     parser.add_argument("--single-player-drops", action="store_true")
+    parser.add_argument("--role-events", action="store_true", help="Compare the Role Events model")
+    parser.add_argument("--role-threshold-points", action="store_true",
+                        help="Compare both Role Events scoring formulas")
     parser.add_argument("--calibration-plot", type=Path, default=Path("validation_calibration.png"))
     args = parser.parse_args()
     if args.stage == "validate" and max(args.validation_years) >= args.test_year:
@@ -86,7 +93,7 @@ def main():
     if any(not isfinite(tau) or tau < 0 for tau in args.share_tau):
         parser.error("--share-tau expects finite, nonnegative scales")
 
-    models = models_to_compare(args.k, args.share_tau)
+    models = models_to_compare(args.k, args.share_tau, args.role_events, args.role_threshold_points)
     dataset = load_dataset(args.data_dir)
     if args.stage == "validate":
         run_validation(dataset, models, args.validation_years, args.calibration_plot)

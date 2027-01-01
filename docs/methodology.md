@@ -52,6 +52,17 @@ season.
   the value of the selections under the game rules. Report both when comparing
   selection models.
 
+### Selected player thresholds
+
+Both workflows report how many selected players met their
+[role threshold](models/role-events.md#fixed-criteria) each round and
+aggregate hits and selections by role and model. Count the full-pool XV
+and bench pick in validation and the legal XV and supersub in priced testing.
+Each selection counts once, before multipliers. Use the lineup shirt and
+bench status supplied for prediction, even when the fantasy roster lists a
+different position. An announced player without a recorded appearance counts
+as a miss. The overall rate divides total hits by total selections.
+
 ## Retrospective diagnostics
 
 Replacing forecast team totals with actual totals isolates the Player Share
