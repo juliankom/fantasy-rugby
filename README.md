@@ -1,5 +1,10 @@
 # Fantasy Rugby Predictor
-A project exploring various statistical models to predicting players' performances in (fantasy) six nations. 
+Forecast player fantasy points and evaluate squad selection for the Six Nations.
+
+See the [model pages](docs/models/README.md) for prediction logic, the
+[methodology](docs/methodology.md) for backtesting and validation, the
+[findings log](exploration/FINDINGS.md) for experiment evidence, and
+[agent guidance](AGENTS.md) for working in the repo.
 
 # Data
 
@@ -73,35 +78,16 @@ mean and recency-weighted mean on the 2026 Six Nations. The runner loads
 `data/default/` by default and prints MAE, RMSE, bias, and the highest-rated players for both models.
 ### Validate and test squad selection
 
-From an editable install, run validation first. Validation defaults to the 2023, 2024 and 2025 Six Nations. Before each round, refit each model on every available match from every competition
-dated before the round's opening fixture. For example, training for 2026 round 2
-includes earlier seasons, round 1, and any club matches played before round 2.
-Only the evaluated fixtures are restricted to that year's Six Nations. Keep the hyperparameters
-chosen on validation fixed throughout the test tournament. Compare model definitions in `tests/test_selection.py`.
+From an editable install, run validation first to compare hyperparameters.
+Validation defaults to the 2023, 2024 and 2025 Six Nations. Use
+`--validation-years 2024 2025` to select seasons and
+`--calibration-plot PATH` to change the plot output from `validation_calibration.png`.
+See the [rolling squad methodology](docs/methodology.md#rolling-squad-backtest)
+for the lineup source, selection rules, and how to interpret the reports.
 
 ```bash
 python tests/test_selection.py validate --k 5 15 20
 ```
-
-Validation uses recorded match sheets for every round, even when a partial priced
-roster exists. Late replacements can therefore differ from the announced squad.
-Alongside player RMSE, each model ranks starters by predicted points within their
-starting shirt group to fill the usual XV slots, then picks one bench player.
-Ties use ascending player ID. The tables show unmultiplied realized XV and bench
-points separately, gains over historical mean and the number of different picks, per round
-and across the requested years. Budget, country limits and captaincy apply only
-in the priced squad test. Use `--validation-years 2024 2025` to select seasons.
-
-Validation also reports the spread of total XV gains over historical mean across
-1,000 shared player-subset draws. Each draw keeps 75% of each round’s starters
-in each position (rounded up, with enough players to fill the slots). Draws are
-reproducible. The percentiles describe sensitivity to player availability on the
-observed fixtures. Wins and ties are reported separately.
-
-The selected XV scatter plots (`--calibration-plot PATH`, default
-`validation_calibration.png`) use the full candidate pool. Each panel shows one
-model’s selected starters by position, the identity line, a fitted line where
-estimable, and mean actual versus mean predicted points in forecast quartiles.
 
 To test full squads, prepare the test year's Google Sheets CSV export once.
 The generator expects the same columns and position labels as the bundled
@@ -137,79 +123,13 @@ Compare a few opponent settings on validation rounds:
 python tests/test_selection.py validate --share-tau 0 0.125 0.25 0.5 --k 20
 ```
 
-Each number runs a separate model. Zero leaves out the opponent effect. The fit
-uses the requested scale for every stat. In Python, pass
-`PlayerShareModel(tau=0.25, tau_by_stat={"tries": 0.125})` to override a particular
-stat. Choose scales on validation rounds before using them for test rounds.
-
-The model makes a separate forecast for each scoring stat. It first sums the
-players' stats for each team in each historical match. It fits a Poisson
-regression to those totals. For an England home match against Wales, for example,
-the predicted total is the historical average times four multipliers: Six
-Nations, home, England as the team, and Wales as the opponent.
-
-The regression fits the logarithms of those multipliers. It pulls the logs
-toward zero, which pulls the multipliers toward one. If a log multiplier is
-`b`, the penalty is `b² / (2 × scale²)`. Halving the opponent scale `tau`
-therefore quadruples that penalty. The hand-set scales for competition, home/away
-and team are 2, 0.5 and 0.5. An opponent with no training history gets a
-multiplier of one.
-
-For each stat, take the player's recency-weighted mean count in their announced
-starter or bench role. This uses the same role fallback as the recency baseline.
-Divide the count by the sum across the 23 teammates. For example, 8 expected
-tackles out of 100 gives an 8% share of the team's tackle forecast. Opposite-role
-estimates below zero count as zero. If all 23 estimates are zero, each player
-gets 1/23. The default weekly decay is 0.85, matching the backtest baseline.
-Pass `half_life_days` to change it.
-
-Multiply the share by the predicted team total, then apply the fantasy points
-for that stat. This model predicts raw carried metres at 0.1 points per metre.
-Negative recorded metres count as zero in its training. The backtest still
-scores actual performances with `simple_score()`, which floors each player's
-metres in blocks of ten.
-
-Use all 23 players per side, including unpriced players, to calculate shares.
-The fit warns about incomplete historical sheets and skips those sides. Prediction
-requires a complete sheet. Use [the inspection notebook](notebooks/player_share_weights.ipynb)
-to see the fitted team multipliers, player shares and how much they change
-forecasts against the recency-weighted mean.
-
-To test how much of the error comes from forecasting team volumes, keep the
-fitted player shares and substitute each side's recorded totals:
-
-```bash
-python scripts/compare_share_volumes.py 2026 --tau 0.25
-```
-
-Add `--round 1` to inspect one round. The script refits before each round and
-compares both versions on the same lineups. It reports player RMSE and, when
-a prepared roster exists, realized squad points and percentage of the hindsight
-optimum. Recorded totals include late replacements. When using announced
-rosters, the model still divides those totals among the announced players.
-Actual volumes are only available after the match, so treat this comparison
-as a diagnostic of the two parts of the model.
+Each number runs a separate model. Choose scales on validation rounds before
+using them for test rounds. See the [Player Share model page](docs/models/player-share.md)
+for prediction logic and the [methodology](docs/methodology.md#retrospective-diagnostics)
+for the observed-volume diagnostic.
 
 Thanks to Reddit user **u/thekai1992** for creating the per-round fantasy
 spreadsheets used in the squad backtest.
-
-# Aims
-To explore different statistical models predicting players' fantasy scores in a given
-game (best would be specifically for Six Nations games). The baseline
-here is the naive predictor taking the mean of all of a players previous performances.
-
-Currently implemented are:
-- The naive mean
-- The mean weighted to favour recent performances (using exponential decay)
-
-Future: 
-- Cleaner testing pipeline 
-- Models made specifically to predict individual stats like tackles 
-- Random forest models
-- Gradient boosting
-
-### Notes
-Make sure to ``.venv/bin/activate``.
 
 ## Evaluating models
 
@@ -224,8 +144,8 @@ A model implements `fit(history)` and `predict(fixtures)`:
 - `predict` receives player and match identifiers, date, and available lineup and
   schedule fields (shirt, bench status, team, opponent, competition and home side).
 - `predict` must return one finite numeric `pandas.Series` prediction per input
-  row, with the same index. Unknown players use the global mean in the supplied
-  baseline models.
+  row, with the same index. See the [model pages](docs/models/README.md) for how each model handles
+  players without history.
 
 For a **single tournament**, choose an evaluation date window, train on
 all earlier matches, and compare as many model configurations as you like.
@@ -289,10 +209,9 @@ every evaluation match.
 **Limitations:** The `simple_score()` function is the project's provisional
 fantasy scoring approximation. Its outputs can differ from official fantasy
 points.
-This framework is a **fixed holdout** evaluator, not yet a rolling backtest.
-Predictions deliberately have a small input schema; richer pre-match features
-(such as announced lineup or opponent) must be explicitly added and validated
-rather than copied from post-match performance tables.
+Use `evaluate_holdout()` for a single fit and the squad backtest above for
+round-by-round refits. Keep prediction inputs limited to validated fields that
+are available before kickoff.
 
 ## Scraping RugbyPass
 
