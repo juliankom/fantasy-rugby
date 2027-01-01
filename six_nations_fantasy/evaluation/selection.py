@@ -6,7 +6,7 @@ from six_nations_fantasy.data.fantasy_fixtures import with_actual_scores
 from six_nations_fantasy.data.lineup import match_context
 from six_nations_fantasy.evaluation.pipeline import recorded_lineup
 from six_nations_fantasy.ilp import POSITION_COUNTS
-from six_nations_fantasy.models.position_shrinkage import STARTING_POSITIONS
+from six_nations_fantasy.data.lineup import STARTING_POSITIONS
 from six_nations_fantasy.score import score_performances, simple_score
 
 

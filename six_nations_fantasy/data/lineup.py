@@ -3,6 +3,25 @@
 import pandas as pd
 
 
+# Group starting shirts into fantasy positions. Bench shirts do not identify
+# which position the replacement will play, so substitutes share one target.
+STARTING_POSITIONS = dict(enumerate([
+    "Prop", "Hooker", "Prop", "Second-row", "Second-row",
+    "Back-row", "Back-row", "Back-row", "Scrum-half", "Fly-half",
+    "Back Three", "Centre", "Centre", "Back Three", "Back Three",
+], start=1))
+
+
+def lineup_positions(frame: pd.DataFrame, roles: pd.Series | None) -> pd.Series:
+    """Map starting shirts to fantasy positions and use one group for the bench."""
+    positions = pd.Series(pd.NA, index=frame.index, dtype="string")
+    if "number" in frame:
+        positions = pd.to_numeric(frame["number"], errors="coerce").map(STARTING_POSITIONS)
+    if roles is not None:
+        positions = positions.mask(roles.fillna(False), "Substitute")
+    return positions
+
+
 def substitute_status(performances: pd.DataFrame) -> pd.Series | None:
     """Read the recorded bench flag or derive it from the lineup number."""
     if "is_substitute" in performances:
