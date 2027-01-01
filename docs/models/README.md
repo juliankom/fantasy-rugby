@@ -6,6 +6,7 @@
 | [Recency-Weighted Mean](recency-weighted-mean.md) | Give more weight to recent appearances. |
 | [Position Shrinkage](position-shrinkage.md) | Blend a player's historical estimate with the average for their announced position. |
 | [Player Share](player-share.md) | Forecast team scoring stats and allocate them across the lineup. |
+| [Role Events](role-events.md) | Use logistic regression to predict one event per position and convert its probability to points. |
 
 ## Prediction contract
 
