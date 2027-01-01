@@ -4,7 +4,8 @@ import pytest
 from scripts.prepare_fixtures import prepare_fixtures
 from six_nations_fantasy.data import RugbyDataset
 from six_nations_fantasy.data.fantasy_fixtures import tournament_rounds
-from six_nations_fantasy.evaluation.selection import prediction_lineup, scored_player_fixtures, summarize
+from six_nations_fantasy.evaluation.backtest import backtest_rounds
+from six_nations_fantasy.evaluation.selection import summarize
 from six_nations_fantasy.score import SCORE_COMPONENTS
 
 
@@ -26,17 +27,38 @@ def test_partial_sheet_preserves_announced_withdrawal(tmp_path):
         "shirt_number": [1, 17],
     }).to_csv(csv, index=False)
     roster = prepare_fixtures(csv, 2025, dataset, players)
-    rounds = dict(tournament_rounds(dataset.matches, 2025))
-    first_round = dataset.select_matches(rounds[1]["match_id"])
-    assert scored_player_fixtures(first_round, 1, roster).empty
-    second_round = dataset.select_matches(rounds[2]["match_id"])
-    scored = scored_player_fixtures(second_round, 2, roster)
-    fixtures = prediction_lineup(scored)
+    [round_data] = backtest_rounds(dataset, 2025, roster)
+    assert round_data.number == 2
+    assert round_data.training.matches.match_id.tolist() == [0]
+    fixtures = round_data.fixtures
     assert fixtures.player_id.tolist() == [8, 9]
     assert fixtures.match_id.tolist() == [1, 1]
     assert fixtures.is_substitute.tolist() == [False, True]
     assert "actual" not in fixtures
-    assert scored.actual.tolist() == [3, 0]
+    assert round_data.scored_fixtures.actual.tolist() == [3, 0]
+
+
+def test_backtest_round_uses_first_match_cutoff_across_competitions():
+    matches = pd.DataFrame({
+        "match_id": [1, 2, 3, 4, 5],
+        "date": pd.to_datetime(["2025-01-31", "2025-02-01", "2025-02-01",
+                                "2025-02-02", "2025-02-08"]),
+        "competition": ["URC", "URC", "Six Nations", "Six Nations", "Six Nations"],
+    })
+    performances = pd.DataFrame({
+        "match_id": matches["match_id"], "player_id": 8, "number": 1,
+        **{stat: 0 for stat in SCORE_COMPONENTS},
+    })
+    dataset = RugbyDataset(matches, performances)
+
+    with pytest.warns(UserWarning) as warnings:
+        [round_data] = backtest_rounds(dataset, 2025, round_number=1)
+
+    assert any("Numbering observed weekends chronologically" in str(w.message) for w in warnings)
+    assert round_data.start == pd.Timestamp("2025-02-01")
+    assert round_data.training.matches.match_id.tolist() == [1]
+    assert round_data.fixtures.match_id.tolist() == [3, 4]
+    assert "actual" not in round_data.fixtures
 
 
 def test_season_metrics_weight_players_and_rounds_correctly():

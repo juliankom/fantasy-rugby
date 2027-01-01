@@ -7,36 +7,30 @@ from pathlib import Path
 import pandas as pd
 
 from six_nations_fantasy.data import load_dataset
-from six_nations_fantasy.data.fantasy_fixtures import fixture_path, tournament_rounds
+from six_nations_fantasy.data.fantasy_fixtures import fixture_path
 from six_nations_fantasy.data.load import DATA_DIR
+from six_nations_fantasy.evaluation.backtest import backtest_rounds
 from six_nations_fantasy.evaluation.pipeline import recorded_lineup
-from six_nations_fantasy.evaluation.selection import (
-    prediction_lineup,
-    scored_player_fixtures,
-    summarize,
-)
+from six_nations_fantasy.evaluation.selection import summarize
 from six_nations_fantasy.evaluation.squads import select_squad, squad_solver
 from six_nations_fantasy.models import PlayerShareModel
 from six_nations_fantasy.models.player_share import POINTS_PER_STAT, component_units
 
 
-def compare_round(training, round_matches, round_number, roster, solver, tau):
-    scored = scored_player_fixtures(round_matches, round_number, roster)
-    if scored.empty:
-        return [], None
-
-    fixtures = prediction_lineup(scored)
-    recorded = recorded_lineup(round_matches)
+def compare_round(round_data, solver, tau):
+    scored = round_data.scored_fixtures
+    fixtures = round_data.fixtures
+    recorded = recorded_lineup(round_data.matches)
     side_keys = ["match_id", "team"]
     # Use all recorded players for the team totals, including late replacements
     # absent from the announced roster. Allocation still uses the same announced
     # players in both runs.
-    actual_counts = component_units(round_matches.performances)
+    actual_counts = component_units(round_data.matches.performances)
     actual_totals = actual_counts.groupby([recorded[key].to_numpy() for key in side_keys]).sum()
     actual_totals.index.names = side_keys
 
     model = PlayerShareModel(tau=tau)
-    model.fit(training)
+    model.fit(round_data.training)
     forecast_units = model.predict_components(fixtures)
     diagnostic_units = model.predict_components(fixtures, observed_team_units=actual_totals)
     weights = pd.Series(POINTS_PER_STAT)
@@ -49,15 +43,16 @@ def compare_round(training, round_matches, round_number, roster, solver, tau):
     forecast_totals.index.names = side_keys
     volume_errors = forecast_totals.sub(actual_totals.reindex(forecast_totals.index)).abs()
 
-    print(f"Round {round_number} | {len(fixtures)} players | {len(training.matches):,} training matches")
+    print(f"Round {round_data.number} | {len(fixtures)} players | "
+          f"{len(round_data.training.matches):,} training matches")
     player_keys = ["match_id", "player_id"]
     announced_ids = pd.MultiIndex.from_frame(fixtures[player_keys])
     recorded_ids = pd.MultiIndex.from_frame(recorded[player_keys])
-    if roster is not None:
+    if solver is not None:
         print(f"  Announced without a recorded row: {len(announced_ids.difference(recorded_ids))}")
 
     optimum = None
-    if roster is not None:
+    if solver is not None:
         candidates = scored.dropna(subset=["cost"])
         optimum = select_squad(candidates, "actual", solver)["actual_total"].sum()
 
@@ -66,7 +61,7 @@ def compare_round(training, round_matches, round_number, roster, solver, tau):
         squared_error = points.sub(scored["actual"]).pow(2)
         print(f"  {label}: player RMSE {squared_error.mean() ** 0.5:.2f}", end="")
         squad_points = None
-        if roster is not None:
+        if solver is not None:
             squad = select_squad(candidates.assign(predicted=points), "predicted", solver)
             squad_points = squad["actual_total"].sum()
             captain = squad.loc[squad["captain"], "name"].iloc[0]
@@ -97,17 +92,10 @@ def main():
     print("Actual team volumes use post-match data for a retrospective diagnostic.")
 
     results, volume_errors = [], []
-    for round_number, schedule in tournament_rounds(dataset.matches, args.year):
-        if args.round_number is not None and args.round_number != round_number:
-            continue
-        training = dataset.matches_before(schedule["date"].min())
-        round_matches = dataset.select_matches(schedule["match_id"])
-        round_results, round_errors = compare_round(
-            training, round_matches, round_number, roster, solver, args.tau
-        )
-        if round_results:
-            results.extend(round_results)
-            volume_errors.append(round_errors)
+    for round_data in backtest_rounds(dataset, args.year, roster, round_number=args.round_number):
+        round_results, round_errors = compare_round(round_data, solver, args.tau)
+        results.extend(round_results)
+        volume_errors.append(round_errors)
     if not results:
         parser.error("No player fixtures in the requested rounds")
 

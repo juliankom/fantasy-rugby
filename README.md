@@ -1,6 +1,9 @@
 # Fantasy Rugby Predictor
 Forecast player fantasy points and evaluate squad selection for the Six Nations.
 
+Run rolling backtests with [`scripts/backtest.py`](scripts/backtest.py).
+See [Backtesting](#backtesting) for setup, validation, and priced squad testing.
+
 See the [model pages](docs/models/README.md) for prediction logic, the
 [methodology](docs/methodology.md) for backtesting and validation, the
 [findings log](exploration/FINDINGS.md) for experiment evidence, and
@@ -67,7 +70,7 @@ leakage. For now, `players.parquet` and `team_performances.parquet` are left
 out of the dataset abstraction until their intended feature semantics are
 specified.
 
-Run the new automated data tests with:
+Run the automated test suite with:
 
 ```bash
 python -m pytest
@@ -76,7 +79,8 @@ python -m pytest
 Run `python tests/main.py` from the source checkout to compare the historical
 mean and recency-weighted mean on the 2026 Six Nations. The runner loads
 `data/default/` by default and prints MAE, RMSE, bias, and the highest-rated players for both models.
-### Validate and test squad selection
+
+## Backtesting
 
 From an editable install, run validation first to compare hyperparameters.
 Validation defaults to the 2023, 2024 and 2025 Six Nations. Use
@@ -86,7 +90,7 @@ See the [rolling squad methodology](docs/methodology.md#rolling-squad-backtest)
 for the lineup source, selection rules, and how to interpret the reports.
 
 ```bash
-python tests/test_selection.py validate --k 5 15 20
+python scripts/backtest.py validate --k 5 15 20
 ```
 
 To test full squads, prepare the test year's Google Sheets CSV export once.
@@ -106,7 +110,7 @@ some rounds, evaluation uses those rounds.
 After choosing hyperparameters, run the held-out tournament explicitly:
 
 ```bash
-python tests/test_selection.py test --k 15
+python scripts/backtest.py test --k 15
 ```
 
 Testing defaults to 2026 and requires its prepared roster. Player RMSE pools
@@ -120,7 +124,7 @@ total selected points to the sum of the round-by-round hindsight optima.
 Compare a few opponent settings on validation rounds:
 
 ```bash
-python tests/test_selection.py validate --share-tau 0 0.125 0.25 0.5 --k 20
+python scripts/backtest.py validate --share-tau 0 0.125 0.25 0.5 --k 20
 ```
 
 Each number runs a separate model. Choose scales on validation rounds before

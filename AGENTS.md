@@ -14,7 +14,7 @@ The repo uses a single domain context. See `docs/agents/domain.md`.
 - Keep reusable transformations and model logic in `six_nations_fantasy/`. Use notebooks for exploration and plots, and scripts for repeatable workflows. Import existing scoring, lineup, and evaluation helpers before adding new ones.
 - Keep the model interface stable. Fit on a historical `RugbyDataset` and return a finite numeric Series aligned with the fixture index. Document any new required fixture columns.
 - Keep match outcomes out of forecast inputs. Fit and tune using the chronology in the methodology. Label comparisons using actual team totals, possession, or territory as retrospective diagnostics.
-- The automated suite is `python -m pytest`. Local Parquet inputs and prepared rosters are separate from the checkout. The backtest scripts under `tests/` have additional data requirements.
+- The automated suite is `python -m pytest`. The rolling backtest entry point is `python scripts/backtest.py`. Local Parquet inputs and prepared rosters are separate from the checkout.
 
 ## Recording changes and findings
 

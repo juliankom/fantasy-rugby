@@ -24,5 +24,4 @@ dev = ["pytest>=7"]
 include = ["six_nations_fantasy*"]
 
 [tool.pytest.ini_options]
-# Existing tests/test_selection.py is a manual experiment, not a pytest test.
 testpaths = ["tests/unit"]

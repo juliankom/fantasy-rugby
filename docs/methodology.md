@@ -26,6 +26,9 @@ and ends before the test cutoff. Test starts on its cutoff.
 
 ## Rolling squad backtest
 
+Run `python scripts/backtest.py validate` for price-free validation or
+`python scripts/backtest.py test` for priced testing.
+
 Refit before each round using all available matches dated strictly before the
 round's first scheduled match. Evaluate only the chosen Six Nations fixtures.
 Select hyperparameters on validation seasons and keep them fixed for the test
@@ -58,10 +61,13 @@ retrospective and exclude them from pre-match forecast scores.
 
 Run `python scripts/compare_share_volumes.py 2026 --tau 0.25` to compare
 forecast and observed team totals using the same fitted player shares.
-Add `--round 1` to inspect a single round. The script refits before each
-round and reports player RMSE and, when a prepared roster is available, squad
-points and percentage of the hindsight optimum. Recorded totals can include
-late replacements even when the shares are allocated to an announced lineup.
+Add `--round 1` to inspect a single round. The script uses the same round
+preparation and training cutoff as the rolling backtest. On incomplete
+schedules it uses round labels when available, or numbers observed weekends
+chronologically when using recorded lineups. It reports player RMSE and, when
+a prepared roster is available, squad points and percentage of the hindsight
+optimum. Recorded totals can include late replacements even when the shares
+are allocated to an announced lineup.
 
 ## TODOs for the backtesting redesign
 
