@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from six_nations_fantasy.ilp import POSITION_COUNTS
-from six_nations_fantasy.models.position_shrinkage import STARTING_POSITIONS
+from six_nations_fantasy.data.lineup import STARTING_POSITIONS
 
 
 def subset_scores(fixtures, predictions, rng, draws=1000):

@@ -6,12 +6,11 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from six_nations_fantasy.data.lineup import match_context, substitute_status
+from six_nations_fantasy.data.lineup import lineup_positions, match_context, substitute_status
 from six_nations_fantasy.score import POINTS_PER_UNIT
 
 from ._share_regression import TeamRate
-from ._mean import MeanScores
-from .position_shrinkage import _positions
+from ._mean import MeanScores, recency_weights, validate_half_life
 
 
 POINTS_PER_STAT = {**POINTS_PER_UNIT, "carried_meters": 0.1}
@@ -53,7 +52,8 @@ def full_lineups(frame, *, training):
     rows = frame.loc[complete].copy()
     if rows.empty:
         raise ValueError("No complete team sheets")
-    rows["position_role"] = _positions(rows, substitute_status(rows))
+    roles = substitute_status(rows)
+    rows["position_role"] = lineup_positions(rows, roles)
 
     # The team table has one row per match side. A player's team_rows entry
     # is the integer index of their side in that table. For example, if rows
@@ -62,7 +62,7 @@ def full_lineups(frame, *, training):
     team_rows, sides = pd.factorize(pd.MultiIndex.from_frame(rows[keys]), sort=False)
     columns = ["match_id", "date", "team", "opponent", "competition", "home"]
     teams = rows.drop_duplicates(keys)[columns].set_index(keys).loc[sides].reset_index()
-    rows["is_substitute"] = substitute_status(rows)
+    rows["is_substitute"] = roles
     return rows, team_rows, teams
 
 
@@ -79,8 +79,7 @@ class PlayerShareModel:
 
     def __init__(self, tau=0.25, *, half_life_days=7 * np.log(0.5) / np.log(0.85), tau_by_stat: Mapping[str, float] | None = None):
         """Set opponent shrinkage for all stats, with optional per-stat overrides."""
-        if not np.isfinite(half_life_days) or half_life_days <= 0:
-            raise ValueError("half_life_days must be positive and finite")
+        validate_half_life(half_life_days)
         self.half_life_days = half_life_days
         overrides = dict(tau_by_stat or {})
         unknown = overrides.keys() - POINTS_PER_STAT.keys()
@@ -95,8 +94,7 @@ class PlayerShareModel:
         frame = frame.assign(date=frame["match_id"].map(history.matches.set_index("match_id")["date"]))
         rows, team_rows, teams = full_lineups(frame, training=True)
         units = component_units(rows)
-        age_days = (rows["date"].max() - rows["date"]).dt.days
-        match_weights = 0.5 ** (age_days / self.half_life_days)
+        match_weights = recency_weights(rows["date"], self.half_life_days)
         models = {}
         for stat, tau in self.opponent_scales.items():
             counts = units[stat].to_numpy(dtype=float)

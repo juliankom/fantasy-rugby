@@ -6,34 +6,17 @@ from typing import Callable
 import pandas as pd
 
 from six_nations_fantasy.data import RugbyDataset
-from six_nations_fantasy.data.lineup import substitute_status
+from six_nations_fantasy.data.lineup import STARTING_POSITIONS as STARTING_POSITIONS
+from six_nations_fantasy.data.lineup import lineup_positions, substitute_status
 from six_nations_fantasy.score import score_performances
 
 from ._mean import MeanScores
 
 
-# Group starting shirts into fantasy positions. Bench shirts do not identify
-# which position the replacement will play, so substitutes share one target.
-STARTING_POSITIONS = dict(enumerate([
-    "Prop", "Hooker", "Prop", "Second-row", "Second-row",
-    "Back-row", "Back-row", "Back-row", "Scrum-half", "Fly-half",
-    "Back Three", "Centre", "Centre", "Back Three", "Back Three",
-], start=1))
-
-
-def _positions(frame, roles):
-    positions = pd.Series(pd.NA, index=frame.index, dtype="string")
-    if "number" in frame:
-        positions = pd.to_numeric(frame["number"], errors="coerce").map(STARTING_POSITIONS)
-    if roles is not None:
-        positions = positions.mask(roles.fillna(False), "Substitute")
-    return positions
-
-
 class PositionShrinkageMean:
     """Blend the role-aware historical estimate with a training-set position mean.
 
-    The parameter k adjusts how strongly a players predicted performance should be 
+    The parameter k adjusts how strongly a player's predicted performance should be
     moved towards the mean. The higher k is, the more appearances a player needs to
     make for the model to trust the player mean. If k is zero, then this just
     returns the historical means.
@@ -48,7 +31,7 @@ class PositionShrinkageMean:
     def baselines(self, fixtures) -> pd.Series:
         roles = substitute_status(fixtures)
 
-        return _positions(fixtures, roles).map(self._targets)
+        return lineup_positions(fixtures, roles).map(self._targets)
 
     def fit(self, history: RugbyDataset) -> None:
         rows = history.performances
@@ -58,7 +41,7 @@ class PositionShrinkageMean:
         self._means = MeanScores(rows, scores)
         roles = substitute_status(rows)
         # Give every recorded match equal weight, including short bench appearances.
-        self._targets = scores.groupby(_positions(rows, roles)).mean()
+        self._targets = scores.groupby(lineup_positions(rows, roles)).mean()
         self._counts = rows.groupby("player_id").size()
         self._role_counts = (
             scores.groupby([rows["player_id"], roles]).size() if roles is not None else None
@@ -79,7 +62,7 @@ class PositionShrinkageMean:
         counts = players.map(self._counts)
 
         # this is what we shrink towards: the global mean for that position and role
-        target = _positions(fixtures, roles).map(self._targets)
+        target = lineup_positions(fixtures, roles).map(self._targets)
         if roles is not None and self._role_counts is not None:
             keys = pd.MultiIndex.from_arrays([players, roles])
             same_role = self._role_counts.reindex(keys).to_numpy()

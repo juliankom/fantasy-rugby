@@ -1,8 +1,21 @@
 """Shared lineup conditioning for the mean-score models."""
 
+from math import isfinite
+
 import pandas as pd
 
 from six_nations_fantasy.data.lineup import substitute_status
+
+
+def validate_half_life(half_life_days: float) -> None:
+    if not isfinite(half_life_days) or half_life_days <= 0:
+        raise ValueError("half_life_days must be positive and finite")
+
+
+def recency_weights(dates: pd.Series, half_life_days: float) -> pd.Series:
+    """Weight appearances relative to the latest training date."""
+    age_days = (dates.max() - dates).dt.days
+    return 0.5 ** (age_days / half_life_days)
 
 
 class MeanScores:
@@ -22,8 +35,8 @@ class MeanScores:
         self.player_means = self._average(history, "player_id")
         self.global_mean = history["weighted_score"].sum() / history["weight"].sum()
 
-        # additionally, compute the same values, but this time separated by whether 
-        # the player was a substitute or not 
+        # additionally, compute the same values, but this time separated by whether
+        # the player was a substitute or not
         roles = substitute_status(performances)
         if roles is not None:
             history["is_substitute"] = roles.array
@@ -53,10 +66,9 @@ class MeanScores:
             pooled = roles.map(self.role_means)
 
             # Keep the player's difference from the pool when extrapolating to a new role.
-            # This is just an arbitrary choice an can be fiddled with if desired
             adjusted = opposite_role + (pooled - opposite_roles.map(self.role_means))
 
-            # Use the player's history in this role unless they don't have one, in which case 
+            # Use the player's history in this role unless they don't have one, in which case
             # use the adjusted prediction or fall back to the global mean for the role
             predicted = same_role.fillna(adjusted).fillna(pooled).fillna(predicted)
         return predicted.rename("predicted")

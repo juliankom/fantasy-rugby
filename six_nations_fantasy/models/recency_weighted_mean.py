@@ -7,7 +7,7 @@ import pandas as pd
 from six_nations_fantasy.data import RugbyDataset
 from six_nations_fantasy.score import score_performances
 
-from ._mean import MeanScores
+from ._mean import MeanScores, recency_weights, validate_half_life
 
 
 class RecencyWeightedMean:
@@ -16,8 +16,7 @@ class RecencyWeightedMean:
     def __init__(
         self, *, scorer: Callable[[pd.DataFrame], pd.Series], half_life_days: float = 180.0
     ) -> None:
-        if half_life_days <= 0:
-            raise ValueError("half_life_days must be positive")
+        validate_half_life(half_life_days)
         self.scorer = scorer
         self.half_life_days = half_life_days
 
@@ -28,11 +27,7 @@ class RecencyWeightedMean:
         scores = score_performances(performances, self.scorer)
         match_dates = history.matches.set_index("match_id")["date"]
         dates = performances["match_id"].map(match_dates)
-        # Using the last date in training as reference avoids numerical overflow;
-        # the common scaling cancels out in each weighted average.
-        age = (dates.max() - dates).dt.days
-        weight = 0.5 ** (age / self.half_life_days)
-        self._scores = MeanScores(performances, scores, weight)
+        self._scores = MeanScores(performances, scores, recency_weights(dates, self.half_life_days))
 
     def predict(self, fixtures: pd.DataFrame) -> pd.Series:
         if not hasattr(self, "_scores"):
