@@ -19,7 +19,7 @@ from six_nations_fantasy.evaluation.squads import (
     print_squad, select_squad, single_player_exclusions, squad_solver,
 )
 from six_nations_fantasy.models import (
-    ComponentShrinkageMean, HistoricalMean, PlayerShareModel, PositionShrinkageMean, RecencyWeightedMean,
+    HistoricalMean, PlayerShareModel, PositionShrinkageMean, RecencyWeightedMean,
 )
 from six_nations_fantasy.score import simple_score
 
@@ -29,7 +29,7 @@ BASELINE = "Historical mean"
 TEST_YEAR = 2026
 
 
-def models_to_compare(strengths, component_k, share_taus=()):
+def models_to_compare(strengths, share_taus=()):
     models = {
         BASELINE: HistoricalMean(scorer=simple_score),
         "Recency-weighted mean": RecencyWeightedMean(
@@ -38,10 +38,6 @@ def models_to_compare(strengths, component_k, share_taus=()):
     }
     for k in strengths:
         models[f"Position shrinkage (k={k:g})"] = PositionShrinkageMean(scorer=simple_score, k=k)
-        if component_k:
-            models[f"Component shrinkage (k={k:g}, {component_k})"] = ComponentShrinkageMean(
-                k=k, k_by_stat=component_k
-            )
     for tau in share_taus:
         models[f"Player shares (tau={tau:g})"] = PlayerShareModel(tau=tau, half_life_days=180)
     return models
@@ -128,7 +124,6 @@ def main():
     parser.add_argument("--test-year", type=int, default=TEST_YEAR)
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
     parser.add_argument("--k", nargs="+", type=float, default=[5.0])
-    parser.add_argument("--component-k", nargs="+", metavar="STAT=K", default=[])
     parser.add_argument("--share-tau", nargs="+", type=float, default=[], metavar="SCALE",
                         help="Compare player-share models at these opponent scales (0 disables opposition)")
     parser.add_argument("--single-player-drops", action="store_true")
@@ -138,11 +133,7 @@ def main():
         parser.error("Validation years must precede the held-out test year")
     if any(not isfinite(tau) or tau < 0 for tau in args.share_tau):
         parser.error("--share-tau expects finite, nonnegative scales")
-    overrides = {}
-    for setting in args.component_k:
-        stat, k = setting.split("=")
-        overrides[stat] = float(k)
-    models = models_to_compare(args.k, overrides, args.share_tau)
+    models = models_to_compare(args.k, share_taus=args.share_tau)
     dataset = load_dataset(args.data_dir)
     years = args.validation_years if args.stage == "validate" else [args.test_year]
     comparisons = []
